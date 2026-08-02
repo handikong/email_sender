@@ -1,5 +1,4 @@
 # Runtime data: contains prices, scan results, and local SMTP credentials.
-data/
 
 # Python bytecode and local environment files.
 __pycache__/
