@@ -1,0 +1,2 @@
+# Python < 3.9 does not include the standard-library zoneinfo module.
+backports.zoneinfo; python_version < "3.9"

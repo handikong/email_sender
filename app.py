@@ -18,7 +18,10 @@ from email.message import EmailMessage
 from html.parser import HTMLParser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from zoneinfo import ZoneInfo
+try:
+    from zoneinfo import ZoneInfo
+except ImportError:  # Python 3.8 compatibility.
+    from backports.zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parent
 DATA_DIR = ROOT / "data"
@@ -256,7 +259,7 @@ def scan(scope="all", trigger="manual", email_on_hits=False):
                 with connection() as con:
                     con.execute("INSERT OR REPLACE INTO signals(symbol,day,score,labels,close,dif,dea,macd) VALUES(?,?,?,?,?,?,?,?)", (symbol, hit["day"], hit["score"], json.dumps(hit["labels"], ensure_ascii=False), hit["close"], hit["dif"], hit["dea"], hit["macd"]))
                     con.execute("INSERT INTO scan_hits(run_id,symbol,day,score,labels,close,dif,dea,macd) VALUES(?,?,?,?,?,?,?,?,?)", (run_id, symbol, hit["day"], hit["score"], json.dumps(hit["labels"], ensure_ascii=False), hit["close"], hit["dif"], hit["dea"], hit["macd"]))
-                with hits_lock: hits.append(hit | {"symbol": symbol})
+                with hits_lock: hits.append({**hit, "symbol": symbol})
         except Exception as exc:
             SCAN_STATE["errors"].append(f"{symbol}: {exc}")
         finally: SCAN_STATE["done"] += 1

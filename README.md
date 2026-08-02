@@ -34,7 +34,7 @@ bash install_linux_service.sh
 
 脚本会完成以下工作：
 
-1. 检查 Python 版本并校验代码语法。
+1. 创建项目私有 `.venv`，安装 `requirements.txt` 中的 Python 依赖并校验代码语法。
 2. 初始化本地 SQLite 数据库，并将权限限制为仅 root 可读写。
 3. 首次部署时交互式录入 SMTP 邮件配置，授权码不会写入 shell 历史。
 4. 写入 `systemd` 服务，设置开机自动启动，并立即启动服务。
@@ -55,7 +55,7 @@ systemctl restart macd-dip-scanner
 
 ```bash
 cd /root/code/email_sender
-python3 configure_email.py
+./.venv/bin/python configure_email.py
 systemctl restart macd-dip-scanner
 ```
 
@@ -67,3 +67,4 @@ systemctl restart macd-dip-scanner
 - 全池扫描会请求数百只股票的公开日线数据，完成时间取决于网络和 Yahoo Finance 的限流情况。
 - 指标采用标准递归 EMA。与富途逐日对照时，需使用相同股票、日线周期和复权方式；数据源和 EMA 预热差异可能带来轻微偏差。
 - 可通过环境变量 `DAILY_SCAN_TIME=HH:MM` 修改每日扫描时间；留空可关闭自动扫描。
+- Python 3.9 及以上直接使用标准库时区模块；Python 3.8 会自动安装并使用 `backports.zoneinfo`。

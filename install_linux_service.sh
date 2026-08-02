@@ -17,13 +17,23 @@ if [[ ! -f "${APP_DIR}/app.py" || ! -f "${APP_DIR}/configure_email.py" ]]; then
 fi
 
 cd "${APP_DIR}"
-python3 -m py_compile app.py configure_email.py
-python3 -c 'import app; app.init_db()'
+if [[ ! -x "${APP_DIR}/.venv/bin/python" ]]; then
+  if ! python3 -m venv "${APP_DIR}/.venv"; then
+    echo "正在安装 Python venv 支持包。"
+    apt-get update
+    apt-get install -y python3-venv
+    python3 -m venv "${APP_DIR}/.venv"
+  fi
+fi
 
-MAIL_CONFIGURED="$(python3 -c 'import app; print("yes" if app.email_settings() else "no")')"
+"${APP_DIR}/.venv/bin/python" -m pip install --disable-pip-version-check -r requirements.txt
+"${APP_DIR}/.venv/bin/python" -m py_compile app.py configure_email.py
+"${APP_DIR}/.venv/bin/python" -c 'import app; app.init_db()'
+
+MAIL_CONFIGURED="$("${APP_DIR}/.venv/bin/python" -c 'import app; print("yes" if app.email_settings() else "no")')"
 if [[ "${MAIL_CONFIGURED}" != "yes" ]]; then
   echo "首次部署，请配置 SMTP 邮件。"
-  python3 configure_email.py
+  "${APP_DIR}/.venv/bin/python" configure_email.py
 fi
 
 install -d -m 700 "${APP_DIR}/data"
@@ -42,7 +52,7 @@ Group=root
 WorkingDirectory=/root/code/email_sender
 Environment=PYTHONUNBUFFERED=1
 Environment=TZ=Asia/Shanghai
-ExecStart=/usr/bin/python3 /root/code/email_sender/app.py
+ExecStart=/root/code/email_sender/.venv/bin/python /root/code/email_sender/app.py
 Restart=always
 RestartSec=10
 
