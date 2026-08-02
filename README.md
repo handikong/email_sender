@@ -1,75 +1,69 @@
-# MACD Dip Scanner
+# MACD 抄底扫描器
 
-Local web system for scanning S&P 500, Nasdaq-100, and a personal watchlist with the Futu-style MACD rules supplied in this project.
+这是一个本地 Web 扫描系统，用于扫描标普 500、纳斯达克 100 和自选股中的富途 MACD 抄底信号。
 
-## Run
+系统会计算零轴下金叉、零轴下第二次金叉、金叉底背、乾坤线上穿零轴等信号，并按 50 至 90 分给出确认等级。每天的扫描结果会保存到本地 SQLite，首页只展示最近一次扫描的已保存结果。
+
+## 功能
+
+- 标普 500、纳斯达克 100、自选股统一扫描，使用 8 线程并发获取日线。
+- 北京时间每周一至周五 08:00 自动扫描全部股票池。
+- 有命中时发送邮件；无命中时不发送。
+- 网页支持自选股增删、查看今日命中、查询单只股票历史信号和固定持有期回测。
+- 所有行情缓存、扫描批次和邮件设置均保存在 `data/scanner.db`。
+
+## 本机运行
 
 ```bash
+cd /root/code/email_sender
 python3 app.py
 ```
 
-Open http://127.0.0.1:8787.
+浏览器打开 `http://127.0.0.1:8787`。
 
-The application uses only the Python standard library. Daily OHLCV data is retrieved from Yahoo Finance's public chart endpoint and cached in `data/scanner.db`.
+## Linux 一键部署
 
-## Notes
+部署目录已经固定为：`/root/code/email_sender`。
 
-- Click **Refresh index lists** before the first full scan. It retrieves current S&P 500 constituents from Wikipedia and Nasdaq-100 constituents from Nasdaq. A compact fallback pool is present when a source is unavailable.
-- A full universe scan makes several hundred public data requests. Yahoo can throttle unusually frequent scans; the app throttles requests through a bounded thread pool and keeps cached data.
-- The MACD implementation uses the standard recursive EMA seed (first close). For a strict visual comparison with Futu, use the History page for the same symbol, daily timeframe and adjustment setting; vendor data, corporate-action adjustments and EMA warm-up can cause small differences.
-- The server scans the full pool at `08:00` Beijing time every Monday through Friday. Scan results are saved to SQLite, and the dashboard displays the most recently completed scan only. Set `DAILY_SCAN_TIME=HH:MM` before starting it to use another Beijing time, or set it to an empty value to disable the scheduler.
-- When email settings exist in SQLite, scheduled scans send an email only when they contain hits. Passwords are never exposed through HTTP responses or application logs; the local database is set to owner-only permissions.
-
-## Linux deployment
-
-The service has no third-party Python dependencies. It binds to `127.0.0.1:8787`, so expose it only through an authenticated reverse proxy or an SSH tunnel when remote access is needed.
-
-1. Copy the project and create a dedicated service account:
+进入该目录后，使用 root 执行：
 
 ```bash
-sudo useradd --system --create-home --shell /usr/sbin/nologin macdscanner
-sudo mkdir -p /opt/macd-dip-scanner
-sudo rsync -a --delete ./ /opt/macd-dip-scanner/
-sudo chown -R macdscanner:macdscanner /opt/macd-dip-scanner
+cd /root/code/email_sender
+bash install_linux_service.sh
 ```
 
-2. Confirm Python 3.9 or newer is available, then configure SMTP interactively. The authorization code is prompted rather than placed in shell history:
+脚本会完成以下工作：
+
+1. 检查 Python 版本并校验代码语法。
+2. 初始化本地 SQLite 数据库，并将权限限制为仅 root 可读写。
+3. 首次部署时交互式录入 SMTP 邮件配置，授权码不会写入 shell 历史。
+4. 写入 `systemd` 服务，设置开机自动启动，并立即启动服务。
+
+部署完成后可使用：
 
 ```bash
-python3 --version
-sudo -u macdscanner -H bash -c 'cd /opt/macd-dip-scanner && python3 configure_email.py'
+systemctl status macd-dip-scanner
+journalctl -u macd-dip-scanner -f
+systemctl restart macd-dip-scanner
 ```
 
-3. Create `/etc/systemd/system/macd-dip-scanner.service`:
+网页只监听 `127.0.0.1:8787`。远程访问建议使用 SSH 隧道或配置带认证的 Nginx 反向代理，不建议直接暴露端口。
 
-```ini
-[Unit]
-Description=MACD Dip Scanner
-After=network-online.target
-Wants=network-online.target
+## 配置邮件
 
-[Service]
-Type=simple
-User=macdscanner
-Group=macdscanner
-WorkingDirectory=/opt/macd-dip-scanner
-Environment=PYTHONUNBUFFERED=1
-Environment=TZ=Asia/Shanghai
-ExecStart=/usr/bin/python3 /opt/macd-dip-scanner/app.py
-Restart=always
-RestartSec=10
-
-[Install]
-WantedBy=multi-user.target
-```
-
-4. Enable the service and inspect it:
+如需修改 QQ 邮箱或其他 SMTP 配置，执行：
 
 ```bash
-sudo systemctl daemon-reload
-sudo systemctl enable --now macd-dip-scanner
-sudo systemctl status macd-dip-scanner
-sudo journalctl -u macd-dip-scanner -f
+cd /root/code/email_sender
+python3 configure_email.py
+systemctl restart macd-dip-scanner
 ```
 
-The scheduled task runs at 08:00 Beijing time on weekdays. Results and mail settings remain in `data/scanner.db`, which is ignored by Git; back it up separately before upgrading or moving servers.
+邮件密码不会进入源码、网页接口或日志，只保存在 `data/scanner.db`。该文件已被 Git 忽略；迁移服务器前请单独备份，且不要将其上传至仓库。
+
+## 注意事项
+
+- 第一次使用时，在网页中点击“刷新指数名单”，获取最新标普 500 和纳斯达克 100 成分股。
+- 全池扫描会请求数百只股票的公开日线数据，完成时间取决于网络和 Yahoo Finance 的限流情况。
+- 指标采用标准递归 EMA。与富途逐日对照时，需使用相同股票、日线周期和复权方式；数据源和 EMA 预热差异可能带来轻微偏差。
+- 可通过环境变量 `DAILY_SCAN_TIME=HH:MM` 修改每日扫描时间；留空可关闭自动扫描。
